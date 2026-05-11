@@ -345,8 +345,16 @@
     els.launchStepFinal.textContent = isHost ? "Host clicks 'Host' and waits." : "Joiner clicks 'Join' (connect to 127.0.0.1).";
 
     if (window.crusaderNet) {
+      // Determine relay host (if merged, use current lobby server URL)
+      let relayHost = msg.relayHost;
+      if (relayHost === 'MERGED_RELAY') {
+        const currentServer = localStorage.getItem('crusader_server') || window.location.origin;
+        // Convert http/https to ws/wss and append /relay
+        relayHost = currentServer.replace(/^http/, 'ws') + '/relay';
+      }
+
       // Start tunnel
-      const r = await window.crusaderNet.tunnel.start(msg.relayHost, msg.channelId);
+      const r = await window.crusaderNet.tunnel.start(relayHost, msg.channelId);
       if (r.success) {
         els.launchInstruction.textContent = 'Tunnel Ready! Launching Game...';
         

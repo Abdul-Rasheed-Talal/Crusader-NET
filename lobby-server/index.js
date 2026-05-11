@@ -45,6 +45,11 @@ const memoryPlayers = new Map();    // username → player (memory-only mode)
 const memoryFriendships = [];       // { id, requesterId, addresseeId, status }
 const memoryInvites = [];           // { id, roomId, fromId, toId, status }
 
+// ─── Relay State (Merged) ───
+const relayChannels = new Map();     // channelId → Set of sockets
+const relaySocketState = new WeakMap(); // socket → { channelId, joined, ip }
+const MAX_RELAY_CHANNEL_SIZE = 8;
+
 // Avatar presets
 const AVATARS = ['knight','king','archer','wizard','shield','dragon','castle','sword','crown','helmet'];
 
@@ -74,9 +79,22 @@ const server = http.createServer((req, res) => {
 
 // ─── WebSocket Server ───
 
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ noServer: true });
 
-wss.on('connection', (ws, req) => {
+server.on('upgrade', (request, socket, head) => {
+  const url = new URL(request.url || '/', `http://${request.headers.host}`);
+  if (url.pathname === '/relay') {
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      handleRelayConnection(ws, request);
+    });
+  } else {
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      handleLobbyConnection(ws, request);
+    });
+  }
+});
+
+function handleLobbyConnection(ws, req) {
   const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
   console.log(`[LOBBY] New connection from ${clientIp}`);
 
@@ -100,7 +118,7 @@ wss.on('connection', (ws, req) => {
 
   ws.on('close', () => handleDisconnect(ws));
   ws.on('error', (err) => console.error('[LOBBY] WS error:', err.message));
-});
+}
 
 // ─── Keepalive Ping ───
 
@@ -524,18 +542,64 @@ async function handleStartGame(ws) {
 
   console.log(`[LOBBY] Game starting in room "${room.name}" (channel: ${room.relayChannelId})`);
 
-  // Parse relay URL to get host and determine if WSS or WS
-  const relayUrl = RELAY_URL;
+  // Use the SAME host as the lobby but change the path to /relay
+  // This ensures it works through Ngrok automatically!
+  const relayUrl = 'MERGED_RELAY'; 
 
   // Notify all room members with relay connection details
   broadcastToRoom(room.id, {
     type: 'game_starting',
-    relayHost: relayUrl,
+    relayHost: relayUrl, // Special flag for the client to use the lobby URL
     channelId: room.relayChannelId,
     players: room.members,
   });
 
   broadcastRoomList();
+}
+
+// ─── Relay Handler (Merged) ───
+
+function handleRelayConnection(ws, req) {
+  const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
+  relaySocketState.set(ws, { channelId: null, joined: false, ip: clientIp });
+
+  ws.on('message', (data, isBinary) => {
+    const state = relaySocketState.get(ws);
+
+    if (!state.joined) {
+      if (isBinary) return;
+      const message = data.toString().trim();
+      if (message.startsWith('JOIN:')) {
+        const channelId = message.slice(5).trim();
+        if (!relayChannels.has(channelId)) relayChannels.set(channelId, new Set());
+        const channel = relayChannels.get(channelId);
+        if (channel.size >= MAX_RELAY_CHANNEL_SIZE) { ws.send('ERROR:Full'); return; }
+        channel.add(ws);
+        state.channelId = channelId;
+        state.joined = true;
+        ws.send('OK');
+        console.log(`[RELAY] Joined channel ${channelId}`);
+        return;
+      }
+    } else if (isBinary) {
+      const channel = relayChannels.get(state.channelId);
+      if (!channel) return;
+      for (const peer of channel) {
+        if (peer !== ws && peer.readyState === 1) peer.send(data, { binary: true });
+      }
+    }
+  });
+
+  ws.on('close', () => {
+    const state = relaySocketState.get(ws);
+    if (state && state.channelId) {
+      const channel = relayChannels.get(state.channelId);
+      if (channel) {
+        channel.delete(ws);
+        if (channel.size === 0) relayChannels.delete(state.channelId);
+      }
+    }
+  });
 }
 
 // ─── Chat Handler ───
