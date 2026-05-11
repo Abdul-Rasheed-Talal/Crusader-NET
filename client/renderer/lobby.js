@@ -75,7 +75,6 @@
     if (addr.includes('.') || addr.includes(':')) {
       const proto = addr.includes('localhost') || addr.includes('127.0.0.1') ? 'ws' : 'wss';
       config.lobbyUrl = `${proto}://${addr}`;
-      // Relay URL is sent by the server in game_starting, no need to set here
     }
     localStorage.setItem('crusadernet_server', addr);
   }
@@ -98,227 +97,180 @@
     const ctx = c.getContext('2d');
     let w, h, dots = [];
     function resize() { w = c.width = c.offsetWidth; h = c.height = c.offsetHeight; }
-    resize(); window.addEventListener('resize', resize);
-    for (let i = 0; i < 50; i++) dots.push({ x: Math.random()*w, y: Math.random()*h, r: Math.random()*2+.5, dx: (Math.random()-.5)*.3, dy: (Math.random()-.5)*.3, o: Math.random()*.5+.1 });
-    (function draw() {
-      ctx.clearRect(0,0,w,h);
+    window.addEventListener('resize', resize); resize();
+    for (let i=0; i<40; i++) dots.push({ x:Math.random()*w, y:Math.random()*h, vx:Math.random()*0.5-0.25, vy:Math.random()*0.5-0.25, r:Math.random()*2 });
+    function draw() {
+      ctx.clearRect(0,0,w,h); ctx.fillStyle = 'rgba(212,175,55,0.1)';
       dots.forEach(d => {
-        d.x += d.dx; d.y += d.dy;
-        if (d.x < 0) d.x = w; if (d.x > w) d.x = 0;
-        if (d.y < 0) d.y = h; if (d.y > h) d.y = 0;
-        ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI*2);
-        ctx.fillStyle = `rgba(212,175,55,${d.o})`; ctx.fill();
+        d.x += d.vx; d.y += d.vy;
+        if (d.x < 0) d.x = w; if (d.x > w) d.x = 0; if (d.y < 0) d.y = h; if (d.y > h) d.y = 0;
+        ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI*2); ctx.fill();
       });
       requestAnimationFrame(draw);
-    })();
+    }
+    draw();
   }
 
-  function setupWindowControls() {
-    if (!window.crusaderNet) return;
-    $('#btn-minimize')?.addEventListener('click', () => window.crusaderNet.window.minimize());
-    $('#btn-maximize')?.addEventListener('click', () => window.crusaderNet.window.maximize());
-    $('#btn-close')?.addEventListener('click', () => window.crusaderNet.window.close());
-  }
-
-  // ─── WebSocket ───
+  // ─── Connection ───
   function connectToServer() {
-    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+    if (ws) { ws.onclose = null; ws.close(); }
+    console.log('[LOBBY] Connecting to:', config.lobbyUrl);
     updateConnectionStatus('connecting');
-    try { ws = new WebSocket(config.lobbyUrl); } catch (e) { updateConnectionStatus('error'); scheduleReconnect(); return; }
+    
+    ws = new WebSocket(config.lobbyUrl);
     ws.onopen = () => {
-      updateConnectionStatus('connected'); reconnectAttempts = 0; startPing();
-      if (savedCreds) { sendMsg({ type: 'login', ...savedCreds }); }
+      console.log('[LOBBY] Connected!'); updateConnectionStatus('connected');
+      reconnectAttempts = 0;
+      if (savedCreds) login(savedCreds.username, savedCreds.password);
     };
-    ws.onmessage = (e) => { try { handleServerMessage(JSON.parse(e.data)); } catch (err) { console.error('[LOBBY] Parse error:', err); } };
-    ws.onclose = () => { updateConnectionStatus('error'); stopPing(); if (player.id) scheduleReconnect(); };
-    ws.onerror = () => updateConnectionStatus('error');
+    ws.onmessage = e => handleMessage(JSON.parse(e.data));
+    ws.onclose = () => {
+      console.log('[LOBBY] Disconnected'); updateConnectionStatus('disconnected');
+      if (reconnectAttempts < MAX_RECONNECT) {
+        reconnectAttempts++;
+        reconnectTimer = setTimeout(connectToServer, 3000);
+      }
+    };
+    ws.onerror = err => console.error('[LOBBY] WebSocket error:', err);
   }
-  function scheduleReconnect() {
-    if (reconnectAttempts >= MAX_RECONNECT) { showToast('Connection lost. Restart the app.', 'error'); return; }
-    reconnectTimer = setTimeout(connectToServer, Math.min(1000 * Math.pow(2, reconnectAttempts++), 10000));
-  }
-  function sendMsg(msg) { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); }
-  function startPing() { stopPing(); pingInterval = setInterval(() => sendMsg({ type: 'ping' }), 5000); }
-  function stopPing() { if (pingInterval) { clearInterval(pingInterval); pingInterval = null; } }
 
-  // ─── Server Message Handler ───
-  function handleServerMessage(msg) {
+  function updateConnectionStatus(status) {
+    const dot = els.connectionStatus.querySelector('.status-dot');
+    const text = els.connectionStatus.querySelector('span');
+    dot.className = 'status-dot ' + status;
+    text.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+  }
+
+  function send(type, data = {}) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type, ...data })); }
+
+  // ─── Protocol Handlers ───
+  function handleMessage(msg) {
     switch (msg.type) {
       case 'login_ok':
-        player = { id: msg.id, username: msg.username, natType: msg.natType, displayName: msg.displayName, userTag: msg.userTag, avatar: msg.avatar, realName: msg.realName || '' };
-        showScreen('lobby'); updatePlayerInfo(); detectNat(); break;
-      case 'login_fail': showAuthMessage(msg.reason, 'error'); enableAuthButtons(); break;
-      case 'register_ok': showAuthMessage(msg.message, 'success'); switchAuthTab('login'); enableAuthButtons(); break;
-      case 'register_fail': showAuthMessage(msg.reason, 'error'); enableAuthButtons(); break;
-      case 'room_list': renderRoomList(msg.rooms); break;
-      case 'room_joined': currentRoom = msg.room; renderRoomDetail(); clearRoomChat(); break;
-      case 'room_left': currentRoom = null; hideRoomDetail(); clearRoomChat(); break;
-      case 'room_closed': currentRoom = null; hideRoomDetail(); clearRoomChat(); showToast(msg.reason || 'Room was closed', 'info'); break;
+        player = { ...player, ...msg };
+        savedCreds = { username: msg.username, password: els.formLogin.password.value };
+        showScreen('lobby'); updatePlayerUI(); break;
+      case 'login_fail':
+      case 'register_fail':
+        showAuthMessage(msg.reason, 'error'); break;
+      case 'register_ok':
+        showAuthMessage(msg.message, 'success'); break;
+      case 'room_list':
+        renderRoomList(msg.rooms); break;
+      case 'room_joined':
+        currentRoom = msg.room; renderRoomDetail(); break;
+      case 'room_left':
+        currentRoom = null; hideRoomDetail(); break;
       case 'player_joined_room':
-        if (currentRoom?.id === msg.roomId) { currentRoom.members.push(msg.player); currentRoom.currentPlayers = currentRoom.members.length; renderRoomDetail(); } break;
       case 'player_left_room':
-        if (currentRoom?.id === msg.roomId) { currentRoom.members = currentRoom.members.filter(m => m.playerId !== msg.playerId); currentRoom.currentPlayers = currentRoom.members.length; renderRoomDetail(); } break;
-      case 'game_starting': handleGameStarting(msg); break;
-      case 'chat_message': appendChatMessage(msg.from, msg.message, msg.timestamp); break;
-      case 'chat_history': els.chatMessages.innerHTML = ''; (msg.messages||[]).forEach(m => appendChatMessage(m.from, m.message, m.timestamp, false)); scrollChat(); break;
-      case 'room_chat_message': appendRoomChatMessage(msg.from, msg.message, msg.timestamp); break;
-      case 'player_count': els.onlineCount.textContent = msg.count; break;
-      case 'profile_updated': player.displayName = msg.displayName; player.realName = msg.realName; player.avatar = msg.avatar; updatePlayerInfo(); showToast('Profile updated!', 'success'); break;
-      case 'friend_list': friends = msg.friends || []; pendingRequests = msg.pendingRequests || []; renderFriendList(); break;
-      case 'friend_request': pendingRequests.push(msg.from ? { friendshipId: msg.friendshipId, ...msg.from } : msg); renderFriendList(); showToast(`Friend request from ${msg.from?.displayName || 'someone'}`, 'info'); break;
-      case 'friend_request_sent': showToast('Friend request sent!', 'success'); break;
-      case 'friend_request_accepted': showToast('Friend request accepted!', 'success'); break;
-      case 'friend_request_declined': break;
-      case 'friend_removed': friends = friends.filter(f => f.id !== msg.friendId); renderFriendList(); break;
-      case 'friend_online': { const f = friends.find(f => f.id === msg.friendId); if (f) { f.isOnline = true; renderFriendList(); } break; }
-      case 'friend_offline': { const f = friends.find(f => f.id === msg.friendId); if (f) { f.isOnline = false; renderFriendList(); } break; }
-      case 'room_invite': showToast(`${msg.from?.displayName} invited you to "${msg.room?.name}"`, 'info'); handleRoomInvite(msg); break;
-      case 'invite_sent': showToast('Invite sent!', 'success'); break;
-      case 'search_results': renderSearchResults(msg.users); break;
-      case 'pong': break;
-      case 'error': showToast(msg.message, 'error'); break;
+        if (currentRoom && msg.roomId === currentRoom.id) {
+          // Refresh room members (simplified)
+          send('join_room', { roomId: currentRoom.id, silent: true });
+        }
+        break;
+      case 'room_chat':
+        appendRoomChatMessage(msg.from, msg.message, msg.timestamp); break;
+      case 'chat':
+        appendChatMessage(msg.from, msg.message, msg.timestamp); break;
+      case 'chat_history':
+        msg.messages.forEach(m => appendChatMessage(m.from, m.message, m.timestamp, false));
+        scrollChat(); break;
+      case 'friend_list':
+        friends = msg.friends; pendingRequests = msg.pendingRequests;
+        renderFriendList(); break;
+      case 'game_starting':
+        handleGameStarting(msg); break;
+      case 'error':
+        showToast(msg.message, 'error'); break;
     }
   }
 
   // ─── Auth UI ───
   function setupAuthUI() {
-    $$('.auth-tab').forEach(t => t.addEventListener('click', () => switchAuthTab(t.dataset.tab)));
-    // Server address toggle
-    els.serverToggle.addEventListener('click', () => {
-      const hidden = els.serverInputWrap.hidden;
-      els.serverInputWrap.hidden = !hidden;
-      els.serverToggle.textContent = hidden ? '🌐 Server Address ▴' : '🌐 Server Address ▾';
-    });
-    // When server address changes, reconnect
-    els.serverAddress.addEventListener('change', () => {
-      const addr = els.serverAddress.value.trim();
-      applyServerAddress(addr);
-      if (ws) { ws.close(); ws = null; }
-      connectToServer();
-    });
     els.formLogin.addEventListener('submit', e => {
-      e.preventDefault(); disableAuthButtons(); hideAuthMessage();
-      applyServerAddress(els.serverAddress.value);
-      if (ws?.readyState !== WebSocket.OPEN) { ws?.close(); ws = null; connectToServer(); setTimeout(() => { const creds = { username: $('#login-username').value.trim(), password: $('#login-password').value }; savedCreds = creds; sendMsg({ type: 'login', ...creds }); }, 1000); return; }
-      const creds = { username: $('#login-username').value.trim(), password: $('#login-password').value };
-      savedCreds = creds;
-      sendMsg({ type: 'login', ...creds });
+      e.preventDefault();
+      login(els.formLogin.username.value, els.formLogin.password.value);
     });
     els.formRegister.addEventListener('submit', e => {
       e.preventDefault();
-      if ($('#reg-password').value !== $('#reg-confirm').value) { showAuthMessage('Passwords do not match', 'error'); return; }
-      disableAuthButtons(); hideAuthMessage();
+      send('register', { username: els.formRegister.username.value, password: els.formRegister.password.value });
+    });
+    $$('.auth-tab').forEach(tab => tab.addEventListener('click', () => {
+      $$('.auth-tab').forEach(t => t.classList.remove('active'));
+      $$('.auth-form').forEach(f => f.classList.remove('active'));
+      tab.classList.add('active');
+      $(`#form-${tab.dataset.tab}`).classList.add('active');
+    }));
+    els.serverToggle.addEventListener('click', () => {
+      els.serverInputWrap.hidden = !els.serverInputWrap.hidden;
+    });
+    els.serverAddress.addEventListener('change', () => {
       applyServerAddress(els.serverAddress.value);
-      sendMsg({ type: 'register', username: $('#reg-username').value.trim(), password: $('#reg-password').value });
+      connectToServer();
     });
   }
-  function switchAuthTab(tab) { $$('.auth-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab)); $$('.auth-form').forEach(f => f.classList.remove('active')); $(`#form-${tab}`).classList.add('active'); hideAuthMessage(); }
-  function showAuthMessage(text, type) { els.authMessage.textContent = text; els.authMessage.className = `auth-message ${type}`; els.authMessage.hidden = false; }
-  function hideAuthMessage() { els.authMessage.hidden = true; }
-  function disableAuthButtons() { $$('.auth-form .btn').forEach(b => b.disabled = true); }
-  function enableAuthButtons() { $$('.auth-form .btn').forEach(b => b.disabled = false); }
+
+  function login(username, password) {
+    send('login', { username, password });
+  }
+
+  function showScreen(id) {
+    els.screenAuth.classList.toggle('active', id === 'auth');
+    els.screenLobby.classList.toggle('active', id === 'lobby');
+  }
+
+  function showAuthMessage(text, type) {
+    els.authMessage.textContent = text;
+    els.authMessage.className = `auth-message ${type}`;
+    els.authMessage.hidden = false;
+  }
 
   // ─── Lobby UI ───
   function setupLobbyUI() {
+    updatePlayerUI();
     els.btnCreateRoom.addEventListener('click', () => els.modalCreateRoom.hidden = false);
     $('#modal-close-create').addEventListener('click', () => els.modalCreateRoom.hidden = true);
-    els.modalCreateRoom.addEventListener('click', e => { if (e.target === els.modalCreateRoom) els.modalCreateRoom.hidden = true; });
     els.formCreateRoom.addEventListener('submit', e => {
       e.preventDefault();
-      sendMsg({ type: 'create_room', name: $('#room-name').value.trim(), maxPlayers: parseInt($('#room-max-players').value), password: $('#room-password').value || undefined });
-      els.modalCreateRoom.hidden = true; els.formCreateRoom.reset();
+      send('create_room', {
+        name: $('#room-name').value,
+        maxPlayers: parseInt($('#room-max-players').value),
+        password: $('#room-password').value
+      });
+      els.modalCreateRoom.hidden = true;
     });
-    els.btnLeaveRoom.addEventListener('click', () => sendMsg({ type: 'leave_room' }));
-    els.btnStartGame.addEventListener('click', () => sendMsg({ type: 'start_game' }));
-    els.formChat.addEventListener('submit', e => { e.preventDefault(); const t = els.chatInput.value.trim(); if (!t) return; sendMsg({ type: 'chat', message: t }); els.chatInput.value = ''; });
-    els.formRoomChat.addEventListener('submit', e => { e.preventDefault(); const t = els.roomChatInput.value.trim(); if (!t) return; sendMsg({ type: 'room_chat', message: t }); els.roomChatInput.value = ''; });
+    els.btnLeaveRoom.addEventListener('click', () => send('leave_room'));
+    els.btnStartGame.addEventListener('click', () => send('start_game'));
+    els.formChat.addEventListener('submit', e => {
+      e.preventDefault();
+      if (els.chatInput.value.trim()) { send('chat', { message: els.chatInput.value }); els.chatInput.value = ''; }
+    });
+    els.formRoomChat.addEventListener('submit', e => {
+      e.preventDefault();
+      if (els.roomChatInput.value.trim()) { send('room_chat', { message: els.roomChatInput.value }); els.roomChatInput.value = ''; }
+    });
     els.btnFindGame.addEventListener('click', findGame);
     els.btnBrowseGame.addEventListener('click', browseGame);
     $('#btn-logout').addEventListener('click', () => { player = { id: null, username: null }; currentRoom = null; savedCreds = null; showScreen('auth'); ws?.close(); connectToServer(); });
     els.btnCloseLaunch.addEventListener('click', () => els.modalLaunch.hidden = true);
   }
 
-  // ─── Profile UI ───
-  function setupProfileUI() {
-    els.btnEditProfile.addEventListener('click', openProfileModal);
-    $('#modal-close-profile').addEventListener('click', () => els.modalEditProfile.hidden = true);
-    els.modalEditProfile.addEventListener('click', e => { if (e.target === els.modalEditProfile) els.modalEditProfile.hidden = true; });
-    $('#btn-save-profile').addEventListener('click', () => {
-      sendMsg({ type: 'update_profile', displayName: els.profileDisplayName.value.trim(), realName: els.profileRealName.value.trim(), avatar: els.avatarGrid.querySelector('.selected')?.dataset?.avatar || player.avatar });
-      els.modalEditProfile.hidden = true;
-    });
-    // Build avatar grid
-    const avatars = ['knight','king','archer','wizard','shield','dragon','castle','sword','crown','helmet'];
-    els.avatarGrid.innerHTML = avatars.map(a => `<button type="button" class="avatar-option" data-avatar="${a}">${AVATAR_MAP[a]}</button>`).join('');
-    els.avatarGrid.addEventListener('click', e => { const opt = e.target.closest('.avatar-option'); if (!opt) return; els.avatarGrid.querySelectorAll('.avatar-option').forEach(o => o.classList.remove('selected')); opt.classList.add('selected'); });
-  }
-  function openProfileModal() {
-    els.profileDisplayName.value = player.displayName || '';
-    els.profileRealName.value = player.realName || '';
-    els.avatarGrid.querySelectorAll('.avatar-option').forEach(o => o.classList.toggle('selected', o.dataset.avatar === player.avatar));
-    els.modalEditProfile.hidden = false;
+  function updatePlayerUI() {
+    els.playerName.textContent = player.displayName || player.username || '⚔️ Knight';
+    els.playerTag.textContent = player.userTag || '#0000';
+    els.playerAvatar.textContent = AVATAR_MAP[player.avatar] || '⚔️';
+    els.playerNat.textContent = player.natType.toUpperCase();
+    els.playerNat.className = 'nat-badge ' + player.natType;
   }
 
-  // ─── Friend UI ───
-  function setupFriendUI() {
-    els.btnAddFriend.addEventListener('click', () => { els.modalAddFriend.hidden = false; els.friendSearchInput.value = ''; els.searchResults.innerHTML = '<div class="search-results-empty">Type a name or tag to search</div>'; els.friendSearchInput.focus(); });
-    $('#modal-close-friend').addEventListener('click', () => els.modalAddFriend.hidden = true);
-    els.modalAddFriend.addEventListener('click', e => { if (e.target === els.modalAddFriend) els.modalAddFriend.hidden = true; });
-    let searchTimer;
-    els.friendSearchInput.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { const q = els.friendSearchInput.value.trim(); if (q.length >= 2) sendMsg({ type: 'search_users', query: q }); else els.searchResults.innerHTML = '<div class="search-results-empty">Type at least 2 characters</div>'; }, 300); });
-  }
-
-  function renderFriendList() {
-    // Pending requests
-    if (pendingRequests.length > 0) {
-      els.friendRequests.hidden = false;
-      els.friendRequests.innerHTML = '<div style="font-size:11px;color:var(--gold);margin-bottom:4px;text-transform:uppercase">Pending Requests</div>' +
-        pendingRequests.map(r => `<div class="friend-request-item"><span style="font-size:18px">${AVATAR_MAP[r.avatar]||'⚔️'}</span><div class="fr-info"><span class="fr-name">${esc(r.displayName||r.username)}</span><span class="fr-tag">${esc(r.userTag||'')}</span></div><div class="fr-actions"><button class="btn btn-small btn-accept" onclick="window.__acceptFR('${r.friendshipId}')">✓</button><button class="btn btn-small btn-decline" onclick="window.__declineFR('${r.friendshipId}')">✕</button></div></div>`).join('');
-    } else { els.friendRequests.hidden = true; }
-
-    // Friend list
-    if (friends.length === 0) { els.friendList.innerHTML = '<div class="friend-list-empty">No friends yet. Add someone!</div>'; return; }
-    const sorted = [...friends].sort((a, b) => (b.isOnline ? 1 : 0) - (a.isOnline ? 1 : 0));
-    els.friendList.innerHTML = sorted.map(f => {
-      const inviteBtn = (currentRoom && f.isOnline) ? `<button class="btn btn-small btn-secondary" onclick="window.__inviteFriend('${f.id}')">Invite</button>` : '';
-      return `<div class="friend-item"><div class="friend-item-avatar">${AVATAR_MAP[f.avatar]||'⚔️'}<span class="friend-item-dot ${f.isOnline?'online':'offline'}"></span></div><div class="friend-item-info"><span class="friend-item-name">${esc(f.displayName||f.username)}</span><span class="friend-item-tag">${esc(f.userTag||'')}</span></div><div class="friend-item-actions">${inviteBtn}</div></div>`;
-    }).join('');
-  }
-
-  function renderSearchResults(users) {
-    if (!users.length) { els.searchResults.innerHTML = '<div class="search-results-empty">No users found</div>'; return; }
-    els.searchResults.innerHTML = users.map(u => `<div class="search-result-item" onclick="window.__addFriend('${esc(u.userTag)}')"><span class="search-result-avatar">${AVATAR_MAP[u.avatar]||'⚔️'}</span><div class="search-result-info"><span class="search-result-name">${esc(u.displayName||u.username)}</span><span class="search-result-tag">${esc(u.userTag)}</span></div><button class="btn btn-small btn-primary">Add</button></div>`).join('');
-  }
-
-  function handleRoomInvite(msg) {
-    // Simple confirm for now
-    if (currentRoom) return;
-    const accept = confirm(`${msg.from?.displayName} invited you to room "${msg.room?.name}". Join?`);
-    if (accept) sendMsg({ type: 'accept_invite', roomId: msg.room.id });
-  }
-
-  // Global handlers for onclick in rendered HTML
-  window.__joinRoom = (roomId, hasPassword) => {
-    if (currentRoom) { showToast('Leave your current room first', 'info'); return; }
-    if (hasPassword) { const pw = prompt('Enter room password:'); if (pw === null) return; sendMsg({ type: 'join_room', roomId, password: pw }); }
-    else sendMsg({ type: 'join_room', roomId });
-  };
-  window.__acceptFR = (id) => { sendMsg({ type: 'accept_friend_request', friendshipId: id }); pendingRequests = pendingRequests.filter(r => r.friendshipId !== id); renderFriendList(); };
-  window.__declineFR = (id) => { sendMsg({ type: 'decline_friend_request', friendshipId: id }); pendingRequests = pendingRequests.filter(r => r.friendshipId !== id); renderFriendList(); };
-  window.__addFriend = (tag) => { sendMsg({ type: 'send_friend_request', userTag: tag }); els.modalAddFriend.hidden = true; };
-  window.__inviteFriend = (id) => sendMsg({ type: 'invite_to_room', friendId: id });
-
-  // ─── Room Rendering ───
-  function renderRoomList(roomsData) {
-    els.roomCount.textContent = roomsData.length;
-    els.roomListCount.textContent = `${roomsData.length} room${roomsData.length !== 1 ? 's' : ''}`;
-    if (roomsData.length === 0) { els.roomList.innerHTML = ''; els.roomList.appendChild(els.roomListEmpty); els.roomListEmpty.style.display = 'flex'; return; }
-    els.roomListEmpty.style.display = 'none';
-    els.roomList.innerHTML = roomsData.map(room => `
-      <div class="room-card ${room.status}" data-room-id="${room.id}" onclick="window.__joinRoom('${room.id}', ${room.hasPassword})">
+  function renderRoomList(rooms) {
+    els.roomListCount.textContent = `${rooms.length} rooms`;
+    els.roomListEmpty.hidden = rooms.length > 0;
+    els.roomList.innerHTML = rooms.map(room => `
+      <div class="room-card ${room.status}" onclick="joinRoom('${room.id}')">
         <div class="room-card-info">
-          <div class="room-card-name">${room.hasPassword ? '<span class="lock-icon">🔒</span>' : ''}${esc(room.name)}</div>
-          <div class="room-card-meta"><span>👤 ${esc(room.hostName)}</span></div>
+          <div class="room-card-name">${esc(room.name)}${room.hasPassword ? ' <span class="lock-icon">🔒</span>' : ''}</div>
+          <div class="room-card-meta">Host: ${esc(room.hostName)}</div>
         </div>
         <div class="room-card-players ${room.currentPlayers >= room.maxPlayers ? 'full' : ''}">${room.currentPlayers}/${room.maxPlayers}</div>
         <span class="room-card-status ${room.status}">${room.status === 'open' ? 'Open' : 'In Game'}</span>
@@ -348,9 +300,13 @@
       // Determine relay host (if merged, use current lobby server URL)
       let relayHost = msg.relayHost;
       if (relayHost === 'MERGED_RELAY') {
-        const currentServer = localStorage.getItem('crusader_server') || window.location.origin;
-        // Convert http/https to ws/wss and append /relay
-        relayHost = currentServer.replace(/^http/, 'ws') + '/relay';
+        const saved = localStorage.getItem('crusadernet_server');
+        if (saved) {
+          const proto = saved.includes('localhost') || saved.includes('127.0.0.1') ? 'ws' : 'wss';
+          relayHost = `${proto}://${saved}/relay`;
+        } else {
+          relayHost = window.location.origin.replace(/^http/, 'ws') + '/relay';
+        }
       }
 
       // Start tunnel
@@ -408,54 +364,110 @@
     const div = document.createElement('div'); div.className = 'room-chat-msg';
     div.innerHTML = `<span class="chat-msg-author">${esc(from)}</span><span class="chat-msg-text">${esc(message)}</span><span class="chat-msg-time">${time}</span>`;
     els.roomChatMessages.appendChild(div);
-    els.roomChatMessages.scrollTop = els.roomChatMessages.scrollHeight;
   }
-  function clearRoomChat() { if (els.roomChatMessages) els.roomChatMessages.innerHTML = ''; }
 
-  // ─── Game Finder ───
+  // ─── Profile ───
+  function setupProfileUI() {
+    els.btnEditProfile.addEventListener('click', () => {
+      els.profileDisplayName.value = player.displayName || '';
+      els.profileRealName.value = player.realName || '';
+      renderAvatarGrid();
+      els.modalEditProfile.hidden = false;
+    });
+    $('#modal-close-profile').addEventListener('click', () => els.modalEditProfile.hidden = true);
+    $('#form-edit-profile').addEventListener('submit', e => {
+      e.preventDefault();
+      const selected = $('.avatar-option.selected')?.dataset.avatar || player.avatar;
+      send('update_profile', {
+        displayName: els.profileDisplayName.value,
+        realName: els.profileRealName.value,
+        avatar: selected
+      });
+      player = { ...player, displayName: els.profileDisplayName.value, realName: els.profileRealName.value, avatar: selected };
+      updatePlayerUI();
+      els.modalEditProfile.hidden = true;
+    });
+  }
+
+  function renderAvatarGrid() {
+    els.avatarGrid.innerHTML = Object.keys(AVATAR_MAP).map(a => `
+      <div class="avatar-option ${a === player.avatar ? 'selected' : ''}" data-avatar="${a}">${AVATAR_MAP[a]}</div>
+    `).join('');
+    $$('.avatar-option').forEach(opt => opt.addEventListener('click', () => {
+      $$('.avatar-option').forEach(o => o.classList.remove('selected'));
+      opt.classList.add('selected');
+    }));
+  }
+
+  // ─── Game Management ───
   async function findGame() {
-    if (!window.crusaderNet) { updateGameStatus('Browser mode', 'not-found'); return; }
-    updateGameStatus('Searching...', '');
-    const result = await window.crusaderNet.game.find();
-    if (result.found) setGamePath(result.path); else { updateGameStatus('Not found — use Browse', 'not-found'); showGamePath(null); }
+    if (!window.crusaderNet) return;
+    els.gameStatus.innerHTML = '<span>🔍 Searching...</span>';
+    const r = await window.crusaderNet.game.find();
+    if (r.found) {
+      gamePath = r.path; els.gamePathText.textContent = r.path;
+      els.gameStatus.className = 'game-status found';
+      els.gameStatus.innerHTML = '<span>✅ Found!</span>';
+    } else {
+      els.gameStatus.className = 'game-status not-found';
+      els.gameStatus.innerHTML = '<span>❌ Not found — use Browse</span>';
+    }
   }
   async function browseGame() {
     if (!window.crusaderNet) return;
-    const result = await window.crusaderNet.game.browse();
-    if (result.found) { setGamePath(result.path); showToast('Game located!', 'success'); }
-  }
-  function setGamePath(path) { gamePath = path; updateGameStatus('Found!', 'found'); showGamePath(path); }
-  function showGamePath(path) { if (path) { els.gamePath.hidden = false; els.gamePathText.textContent = path; } else { els.gamePath.hidden = true; } }
-  function updateGameStatus(text, cls) {
-    const icon = cls === 'found' ? '✅' : cls === 'not-found' ? '❌' : '🔍';
-    els.gameStatus.className = `game-status ${cls}`;
-    els.gameStatus.innerHTML = `<span class="game-status-icon">${icon}</span><span class="game-status-text">${text}</span>`;
+    const r = await window.crusaderNet.game.browse();
+    if (r.found) {
+      gamePath = r.path; els.gamePathText.textContent = r.path;
+      els.gameStatus.className = 'game-status found';
+      els.gameStatus.innerHTML = '<span>✅ Found!</span>';
+    }
   }
 
-  // ─── NAT Detection ───
-  async function detectNat() { if (!window.crusaderNet) return; const r = await window.crusaderNet.nat.detect(); player.natType = r.natType; sendMsg({ type: 'set_nat_type', natType: r.natType }); updatePlayerInfo(); }
+  // ─── Friends ───
+  function setupFriendUI() {
+    els.btnAddFriend.addEventListener('click', () => els.modalAddFriend.hidden = false);
+    $('#modal-close-friend').addEventListener('click', () => els.modalAddFriend.hidden = true);
+    els.friendSearchInput.addEventListener('input', debounce(() => {
+      if (els.friendSearchInput.value.trim().length > 2) {
+        send('search_users', { query: els.friendSearchInput.value });
+      }
+    }, 500));
+  }
 
-  // ─── UI Helpers ───
-  function showScreen(screen) { $$('.screen').forEach(s => s.classList.remove('active')); $(`#screen-${screen}`).classList.add('active'); }
-  function updatePlayerInfo() {
-    els.playerName.textContent = player.displayName || player.username;
-    els.playerTag.textContent = player.userTag || '';
-    els.playerAvatar.textContent = AVATAR_MAP[player.avatar] || '⚔️';
-    const natLabel = player.natType === 'open' ? '● Direct' : player.natType === 'relay' ? '● Relay' : '● Detecting...';
-    const natClass = player.natType === 'open' ? 'open' : player.natType === 'relay' ? 'relay' : 'unknown';
-    els.playerNat.innerHTML = `<span class="nat-badge ${natClass}">${natLabel}</span>`;
-  }
-  function updateConnectionStatus(status) {
-    const dot = els.connectionStatus.querySelector('.status-dot');
-    const text = els.connectionStatus.querySelector('.status-text');
-    dot.className = `status-dot ${status === 'connected' ? 'connected' : status === 'error' ? 'error' : ''}`;
-    text.textContent = status === 'connected' ? 'Connected to server' : status === 'error' ? 'Disconnected' : 'Connecting...';
-  }
-  function showToast(message, type = 'info') {
-    const toast = document.createElement('div'); toast.className = `toast ${type}`; toast.textContent = message;
-    els.toastContainer.appendChild(toast); setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 300); }, 4000);
-  }
-  function esc(str) { const d = document.createElement('div'); d.textContent = str; return d.innerHTML; }
+  window.joinRoom = id => send('join_room', { roomId: id });
+  window.inviteToRoom = pid => send('invite_to_room', { playerId: pid });
+  window.acceptFriend = fid => send('accept_friend_request', { friendshipId: fid });
+  window.declineFriend = fid => send('decline_friend_request', { friendshipId: fid });
 
-  document.addEventListener('DOMContentLoaded', init);
+  function renderFriendList() {
+    els.friendRequests.hidden = pendingRequests.length === 0;
+    els.friendRequests.innerHTML = pendingRequests.map(r => `
+      <div class="friend-request-item">
+        <div class="fr-info"><span class="fr-name">${esc(r.displayName)}</span><span class="fr-tag">${esc(r.userTag)}</span></div>
+        <div class="fr-actions">
+          <button class="btn-accept" onclick="acceptFriend('${r.friendshipId}')">Accept</button>
+          <button class="btn-decline" onclick="declineFriend('${r.friendshipId}')">✕</button>
+        </div>
+      </div>`).join('');
+
+    els.friendList.innerHTML = friends.length === 0 ? '<div class="panel-empty"><span>👥</span><p>No friends yet. Add someone!</p></div>' : friends.map(f => `
+      <div class="friend-item">
+        <div class="friend-item-avatar">${AVATAR_MAP[f.avatar]||'⚔️'}<div class="friend-item-dot ${f.isOnline?'online':'offline'}"></div></div>
+        <div class="friend-item-info">
+          <span class="friend-item-name">${esc(f.displayName)}</span>
+          <span class="friend-item-tag">${esc(f.userTag)}</span>
+        </div>
+        ${f.isOnline && currentRoom && currentRoom.hostName === (player.displayName || player.username) ? `<button class="btn btn-gold btn-sm" onclick="inviteToRoom('${f.id}')">Invite</button>` : ''}
+      </div>`).join('');
+  }
+
+  // ─── Helpers ───
+  function showToast(text, type) {
+    const t = document.createElement('div'); t.className = `toast ${type}`; t.textContent = text;
+    els.toastContainer.appendChild(t); setTimeout(() => t.remove(), 4000);
+  }
+  function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+  function esc(t) { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+
+  init();
 })();

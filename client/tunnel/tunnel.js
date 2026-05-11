@@ -1,59 +1,44 @@
 /**
- * CrusaderNet — DirectPlay Tunnel
+ * CrusaderNet — Dual-Port DirectPlay Tunnel
  * 
- * The core innovation: intercepts Stronghold Crusader's DirectPlay traffic
- * and forwards it through the relay server via WebSocket.
- * 
- * Flow:
- *   1. Connects to relay server via WebSocket
- *   2. Sends JOIN:<channelId> handshake
- *   3. Starts a local TCP server on 127.0.0.1:2300
- *   4. Crusader connects to localhost:2300 (thinks it's a LAN game)
- *   5. All traffic: Crusader ↔ localhost ↔ WebSocket ↔ Relay ↔ Other players
+ * Supports both port 2300 and 47624 to ensure Stronghold Crusader
+ * sessions are visible over the internet.
  */
 
 const net = require('net');
 const WebSocket = require('ws');
 
 let relayWs = null;
-let localServer = null;
-let crusaderSocket = null;
+const localServers = new Map(); // port -> server
+const activeSockets = new Map(); // port -> Set of sockets
 
-const LOCAL_PORT = 2300;
+const PORTS = [2300, 47624];
 const LOCAL_HOST = '127.0.0.1';
 
 /**
  * Start the tunnel
- * @param {string} relayHost - WebSocket URL of the relay server
- * @param {string} channelId - Unique channel ID for this game room
- * @returns {Promise<number>} The local port Crusader should connect to
  */
 function startTunnel(relayHost, channelId) {
   return new Promise((resolve, reject) => {
-    // Clean up any existing tunnel
     stopTunnel();
 
     console.log(`[TUNNEL] Connecting to relay: ${relayHost}`);
-    console.log(`[TUNNEL] Channel: ${channelId}`);
-
-    // Connect to relay server via WebSocket
     relayWs = new WebSocket(relayHost);
 
     relayWs.on('open', () => {
-      console.log('[TUNNEL] Connected to relay, sending handshake...');
+      console.log('[TUNNEL] Connected to relay, joining channel...');
       relayWs.send(`JOIN:${channelId}`);
     });
 
     let handshakeComplete = false;
 
     relayWs.on('message', (data, isBinary) => {
-      // Handle handshake response
       if (!handshakeComplete) {
         const response = data.toString().trim();
         if (response === 'OK') {
           handshakeComplete = true;
-          console.log('[TUNNEL] Handshake complete, starting local server...');
-          startLocalServer(resolve, reject);
+          console.log('[TUNNEL] Handshake complete, starting local servers...');
+          startLocalServers(resolve, reject);
         } else {
           reject(new Error(`Relay handshake failed: ${response}`));
           stopTunnel();
@@ -61,88 +46,89 @@ function startTunnel(relayHost, channelId) {
         return;
       }
 
-      // Forward relay data to Crusader's local connection
-      if (isBinary && crusaderSocket && !crusaderSocket.destroyed) {
-        crusaderSocket.write(data);
+      // ─── Data Forwarding (Back to Game) ───
+      if (isBinary && data.length > 2) {
+        const targetPort = data.readUInt16BE(0);
+        const payload = data.slice(2);
+        
+        const sockets = activeSockets.get(targetPort);
+        if (sockets) {
+          for (const socket of sockets) {
+            if (!socket.destroyed) socket.write(payload);
+          }
+        }
       }
     });
 
     relayWs.on('error', (err) => {
-      console.error('[TUNNEL] Relay connection error:', err.message);
-      if (!handshakeComplete) {
-        reject(new Error(`Cannot connect to relay server: ${err.message}`));
-      }
-    });
-
-    relayWs.on('close', () => {
-      console.log('[TUNNEL] Relay connection closed');
+      console.error('[TUNNEL] Relay error:', err.message);
+      if (!handshakeComplete) reject(err);
     });
   });
 }
 
 /**
- * Start the local TCP server that Crusader connects to
+ * Start the local TCP servers for DirectPlay ports
  */
-function startLocalServer(resolve, reject) {
-  localServer = net.createServer((socket) => {
-    console.log('[TUNNEL] Crusader connected to local tunnel!');
-    crusaderSocket = socket;
+function startLocalServers(resolve, reject) {
+  let boundCount = 0;
 
-    // Forward Crusader's DirectPlay packets to relay
-    socket.on('data', (packet) => {
-      if (relayWs && relayWs.readyState === WebSocket.OPEN) {
-        relayWs.send(packet, { binary: true });
+  for (const port of PORTS) {
+    activeSockets.set(port, new Set());
+
+    const server = net.createServer((socket) => {
+      console.log(`[TUNNEL] Crusader connected to local port ${port}`);
+      activeSockets.get(port).add(socket);
+      
+      socket.on('data', (packet) => {
+        if (relayWs && relayWs.readyState === WebSocket.OPEN) {
+          const header = Buffer.alloc(2);
+          header.writeUInt16BE(port);
+          relayWs.send(Buffer.concat([header, packet]), { binary: true });
+        }
+      });
+
+      socket.on('close', () => {
+        console.log(`[TUNNEL] Port ${port} socket closed`);
+        activeSockets.get(port).delete(socket);
+      });
+
+      socket.on('error', (err) => {
+        console.error(`[TUNNEL] Port ${port} socket error:`, err.message);
+        activeSockets.get(port).delete(socket);
+      });
+    });
+
+    server.on('error', (err) => {
+      console.error(`[TUNNEL] Failed to bind port ${port}:`, err.message);
+      if (err.code === 'EADDRINUSE') {
+        reject(new Error(`Port ${port} is already in use.`));
       }
     });
 
-    socket.on('close', () => {
-      console.log('[TUNNEL] Crusader disconnected from tunnel');
-      crusaderSocket = null;
+    server.listen(port, LOCAL_HOST, () => {
+      console.log(`[TUNNEL] Listening on ${LOCAL_HOST}:${port}`);
+      localServers.set(port, server);
+      boundCount++;
+      if (boundCount === PORTS.length) resolve(PORTS[0]);
     });
-
-    socket.on('error', (err) => {
-      console.error('[TUNNEL] Crusader socket error:', err.message);
-    });
-  });
-
-  localServer.on('error', (err) => {
-    if (err.code === 'EADDRINUSE') {
-      console.error(`[TUNNEL] Port ${LOCAL_PORT} already in use!`);
-      reject(new Error(`Port ${LOCAL_PORT} is already in use. Close any other games or tunnels first.`));
-    } else {
-      reject(err);
-    }
-  });
-
-  localServer.listen(LOCAL_PORT, LOCAL_HOST, () => {
-    console.log(`[TUNNEL] Local server listening on ${LOCAL_HOST}:${LOCAL_PORT}`);
-    console.log('[TUNNEL] Ready for Crusader to connect!');
-    resolve(LOCAL_PORT);
-  });
+  }
 }
 
 /**
- * Stop the tunnel and clean up all connections
+ * Stop the tunnel and clean up
  */
 function stopTunnel() {
-  if (crusaderSocket) {
-    crusaderSocket.destroy();
-    crusaderSocket = null;
+  for (const [port, server] of localServers) {
+    server.close();
   }
-
-  if (localServer) {
-    localServer.close();
-    localServer = null;
-  }
+  localServers.clear();
+  activeSockets.clear();
 
   if (relayWs) {
-    if (relayWs.readyState === WebSocket.OPEN) {
-      relayWs.send('LEAVE');
-    }
     relayWs.terminate();
     relayWs = null;
   }
-
   console.log('[TUNNEL] Tunnel stopped');
 }
 
