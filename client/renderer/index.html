@@ -286,6 +286,30 @@
     </div>
   </div>
 
+  <!-- ═══ Game Starting Modal ═══ -->
+  <div class="modal-overlay" id="modal-game-starting" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="launch-status-title">⚔️ Battle Starting!</h2>
+      </div>
+      <div class="modal-body">
+        <div style="text-align: center; margin-bottom: 20px;">
+            <div style="font-size: 48px; margin-bottom: 10px; animation: pulse 2s infinite;">🏰</div>
+            <p id="launch-instruction" style="font-size: 16px; color: var(--gold); font-weight: 600;">Connecting to Battle Channel...</p>
+        </div>
+        <div style="background: var(--bg-1); padding: 15px; border-radius: var(--r); border: 1px solid var(--border); margin-bottom: 20px;">
+            <p style="font-size: 11px; color: var(--text-2); margin-bottom: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">In-Game Instructions:</p>
+            <ol id="launch-steps-list" style="font-size: 13px; padding-left: 20px; color: var(--text);">
+                <li style="margin-bottom: 6px;">Wait for Stronghold Crusader to launch.</li>
+                <li style="margin-bottom: 6px;">Click <strong>Multiplayer</strong> → <strong>TCP/IP</strong>.</li>
+                <li id="launch-step-final" style="color: var(--gold); font-weight: 600;">Host clicks 'Host', Others click 'Join'.</li>
+            </ol>
+        </div>
+        <button class="btn btn-gold btn-full" id="btn-close-launch-modal">I'M READY!</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ═══ Toast Notifications ═══ -->
   <div class="toast-container" id="toast-container"></div>
 

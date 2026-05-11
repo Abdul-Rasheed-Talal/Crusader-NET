@@ -148,9 +148,9 @@ ipcMain.handle('game:browse', async () => {
 });
 
 // Game launcher
-ipcMain.handle('game:launch', async (event, { gamePath }) => {
+ipcMain.handle('game:launch', async (event, path, options = {}) => {
   try {
-    launchCrusader(gamePath);
+    launchCrusader(path, options);
     return { success: true };
   } catch (err) {
     console.error('[MAIN] Game launch failed:', err);

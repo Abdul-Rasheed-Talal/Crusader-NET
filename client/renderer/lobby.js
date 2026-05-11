@@ -48,6 +48,8 @@
     authParticles: $('#auth-particles'),
     roomChatMessages: $('#room-chat-messages'), roomChatInput: $('#room-chat-input'), formRoomChat: $('#form-room-chat'),
     serverToggle: $('#server-toggle'), serverInputWrap: $('#server-input-wrap'), serverAddress: $('#server-address'),
+    modalLaunch: $('#modal-game-starting'), launchInstruction: $('#launch-instruction'),
+    launchStepFinal: $('#launch-step-final'), btnCloseLaunch: $('#btn-close-launch-modal'),
   };
 
   async function init() {
@@ -233,6 +235,7 @@
     els.btnFindGame.addEventListener('click', findGame);
     els.btnBrowseGame.addEventListener('click', browseGame);
     $('#btn-logout').addEventListener('click', () => { player = { id: null, username: null }; currentRoom = null; savedCreds = null; showScreen('auth'); ws?.close(); connectToServer(); });
+    els.btnCloseLaunch.addEventListener('click', () => els.modalLaunch.hidden = true);
   }
 
   // ─── Profile UI ───
@@ -336,12 +339,51 @@
 
   // ─── Game Starting ───
   async function handleGameStarting(msg) {
-    showToast('Game starting! Launching tunnel...', 'info');
+    const isHost = currentRoom?.hostId === player.id;
+    els.modalLaunch.hidden = false;
+    els.launchInstruction.textContent = 'Connecting to Battle Channel...';
+    els.launchStepFinal.textContent = isHost ? "Host clicks 'Host' and waits." : "Joiner clicks 'Join' (connect to 127.0.0.1).";
+
     if (window.crusaderNet) {
+      // Start tunnel
       const r = await window.crusaderNet.tunnel.start(msg.relayHost, msg.channelId);
-      if (r.success) { showToast('Tunnel connected!', 'success'); if (gamePath) await window.crusaderNet.game.launch(gamePath); else showToast('Game not found! Locate it first.', 'error'); }
-      else showToast(`Tunnel failed: ${r.error}`, 'error');
-    } else showToast('Game starting (browser mode)', 'info');
+      if (r.success) {
+        els.launchInstruction.textContent = 'Tunnel Ready! Launching Game...';
+        
+        // If no game path, prompt now
+        let path = gamePath;
+        if (!path) {
+          showToast('Game path not set! Please locate the game.', 'warning');
+          const browse = await window.crusaderNet.game.browse();
+          if (browse.found) {
+            path = browse.path;
+            gamePath = path;
+            els.gamePathText.textContent = path;
+            els.gameStatus.className = 'game-status found';
+            els.gameStatus.innerHTML = '<span>✅ Found!</span>';
+          }
+        }
+
+        if (path) {
+          if (!isHost) {
+            try {
+              await navigator.clipboard.writeText('127.0.0.1');
+              showToast('IP 127.0.0.1 copied! Paste it in the game join screen.', 'success');
+            } catch (e) {}
+          }
+          await window.crusaderNet.game.launch(path, { isHost });
+          els.launchInstruction.textContent = isHost ? 'Hosting Battle... Wait for players!' : 'Joining Battle... Enter 127.0.0.1 if asked!';
+        } else {
+          els.launchInstruction.textContent = 'Error: Game not found.';
+          showToast('Could not launch game: path missing.', 'error');
+        }
+      } else {
+        els.launchInstruction.textContent = 'Error: Tunnel Connection Failed.';
+        showToast(`Tunnel failed: ${r.error}`, 'error');
+      }
+    } else {
+      els.launchInstruction.textContent = 'Browser Mode: Tunnel Mocked.';
+    }
   }
 
   // ─── Chat ───

@@ -78,7 +78,7 @@ html,body{height:100%;width:100%;font-family:var(--font);background:var(--bg-0);
 .btn-full{width:100%}.btn-sm{padding:6px 12px;font-size:10px}
 
 /* ═══ Lobby Layout ═══ */
-.lobby-layout{display:grid;grid-template-columns:230px 1fr 290px;height:100%;background:var(--bg-0)}
+.lobby-layout{display:grid;grid-template-columns:280px 1fr 340px;height:100%;background:var(--bg-0)}
 
 /* Sidebar */
 .lobby-sidebar{display:flex;flex-direction:column;gap:12px;padding:14px;background:var(--bg-1);border-right:1px solid var(--border);overflow-y:auto}
@@ -86,35 +86,39 @@ html,body{height:100%;width:100%;font-family:var(--font);background:var(--bg-0);
 .player-card:hover{border-color:var(--border-glow)}
 .player-card-glow{position:absolute;top:-20px;right:-20px;width:80px;height:80px;background:radial-gradient(circle,rgba(212,175,55,.12),transparent 70%);pointer-events:none}
 .player-avatar-wrap{position:relative;flex-shrink:0}
-.player-avatar{width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:24px;background:var(--bg-2);border:2px solid var(--gold-d);border-radius:50%}
-.online-indicator{position:absolute;bottom:0;right:0;width:10px;height:10px;background:var(--green);border:2px solid var(--bg-1);border-radius:50%;box-shadow:0 0 6px var(--green)}
-.player-details{min-width:0;flex:1}
-.player-name{display:block;font-weight:600;font-size:14px;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.player-tag{display:block;font-size:10px;color:var(--text-3);font-family:monospace}
-.nat-badge{font-size:10px;padding:2px 8px;border-radius:4px;font-weight:500}
-.nat-badge.open{color:var(--green);background:rgba(48,204,96,.1)}.nat-badge.relay{color:var(--blue);background:rgba(48,144,204,.1)}.nat-badge.unknown{color:var(--text-3);background:var(--bg-2)}
-.sidebar-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.stat-card{display:flex;flex-direction:column;align-items:center;padding:10px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);transition:var(--t)}
-.stat-card:hover{border-color:rgba(212,175,55,.2)}
-.stat-value{font-size:20px;font-weight:700;color:var(--gold);font-family:var(--font-d)}
-.stat-label{font-size:9px;color:var(--text-3);text-transform:uppercase;letter-spacing:1px;margin-top:2px}
-.sidebar-section{padding:12px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r)}
-.section-label{font-size:10px;text-transform:uppercase;color:var(--text-3);letter-spacing:1px;margin-bottom:8px;font-weight:600}
-.game-status{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2);margin-bottom:6px}
+.player-avatar{width:52px;height:52px;display:flex;align-items:center;justify-content:center;font-size:28px;background:var(--bg-2);border:2px solid var(--gold-d);border-radius:50%;box-shadow:inset 0 0 12px rgba(0,0,0,.6)}
+.online-indicator{position:absolute;bottom:3px;right:3px;width:14px;height:14px;background:var(--green);border:2px solid var(--bg-1);border-radius:50%;box-shadow:0 0 10px var(--green)}
+.player-details{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;padding-left:4px}
+.player-name{display:block;font-weight:700;font-size:16px;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--font-d);letter-spacing:.8px}
+.player-tag{display:block;font-size:11px;color:var(--text-3);font-family:monospace;letter-spacing:0.5px}
+.nat-badge{font-size:9px;padding:3px 8px;border-radius:4px;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.nat-badge.open{color:var(--green);background:rgba(48,204,96,.12);border:1px solid rgba(48,204,96,.2)}
+.nat-badge.relay{color:var(--blue);background:rgba(48,144,204,.12);border:1px solid rgba(48,144,204,.2)}
+.nat-badge.unknown{color:var(--text-3);background:var(--bg-2);border:1px solid var(--border)}
+.sidebar-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:4px}
+.stat-card{display:flex;flex-direction:column;align-items:center;padding:12px 8px;background:linear-gradient(to bottom, var(--bg-2), var(--bg-1));border:1px solid var(--border);border-radius:var(--r);transition:var(--t);position:relative;overflow:hidden}
+.stat-card::after{content:'';position:absolute;top:0;left:0;width:100%;height:1px;background:linear-gradient(90deg,transparent,rgba(212,175,55,.2),transparent)}
+.stat-card:hover{border-color:rgba(212,175,55,.3);transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.stat-value{font-size:22px;font-weight:800;color:var(--gold);font-family:var(--font-d);line-height:1}
+.stat-label{font-size:9px;color:var(--text-3);text-transform:uppercase;letter-spacing:1.2px;margin-top:6px;font-weight:700}
+.sidebar-section{padding:14px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);box-shadow:inset 0 2px 10px rgba(0,0,0,.2)}
+.section-label{font-size:10px;text-transform:uppercase;color:var(--gold-d);letter-spacing:1.5px;margin-bottom:10px;font-weight:800;display:flex;align-items:center;gap:6px}
+.section-label::after{content:'';flex:1;height:1px;background:var(--border)}
+.game-status{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2);margin-bottom:10px;font-weight:600}
 .game-status.found{color:var(--green)}.game-status.not-found{color:var(--red)}
-.game-path{margin-bottom:8px;padding:6px 8px;background:var(--bg-1);border-radius:6px;border:1px solid var(--border)}
-.game-path-text{font-size:9px;color:var(--text-3);word-break:break-all;display:block}
-.sidebar-btn-row{display:flex;gap:6px}.sidebar-btn-row .btn{flex:1}
-.sidebar-actions{display:flex;flex-direction:column;gap:6px;margin-top:auto}
+.game-path{margin-bottom:12px;padding:8px 10px;background:rgba(0,0,0,.3);border-radius:6px;border:1px solid var(--border)}
+.game-path-text{font-size:10px;color:var(--text-3);word-break:break-all;display:block;line-height:1.3}
+.sidebar-btn-row{display:flex;gap:8px}.sidebar-btn-row .btn{flex:1}
+.sidebar-actions{display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-top:10px;border-top:1px solid var(--border)}
 
 /* ═══ Main ═══ */
 .lobby-main{display:flex;flex-direction:column;overflow:hidden}
 .main-header{display:flex;justify-content:space-between;align-items:center;padding:14px 20px 8px}
-.main-title{font-family:var(--font-d);font-size:18px;color:var(--gold);letter-spacing:1px}
-.room-list-count{font-size:11px;color:var(--text-3);background:var(--bg-3);padding:3px 10px;border-radius:12px}
-.room-list{flex:1;overflow-y:auto;padding:0 20px 16px;display:flex;flex-direction:column;gap:8px}
-.room-list-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text-3)}
-.empty-icon{font-size:52px;margin-bottom:12px;opacity:.4}.room-list-empty h3{font-family:var(--font-d);color:var(--text-2);font-size:16px;margin-bottom:4px}.room-list-empty p{font-size:12px}
+.main-title{font-family:var(--font-d);font-size:18px;color:var(--gold);letter-spacing:1.5px;text-transform:uppercase}
+.room-list-count{font-size:11px;color:var(--text-3);background:var(--bg-3);padding:4px 12px;border-radius:20px;border:1px solid var(--border)}
+.room-list{flex:1;overflow-y:auto;padding:0 20px 20px;display:flex;flex-direction:column;gap:12px}
+.room-list-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text-3);text-align:center;padding:40px}
+.empty-icon{font-size:64px;margin-bottom:16px;opacity:.3;filter:grayscale(1)}.room-list-empty h3{font-family:var(--font-d);color:var(--text-2);font-size:18px;margin-bottom:6px;letter-spacing:1px}.room-list-empty p{font-size:13px;max-width:240px;line-height:1.4}
 
 /* Room Card */
 .room-card{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:14px;padding:12px 16px;background:var(--bg-2);border:1px solid var(--border);border-radius:var(--r);cursor:pointer;transition:all .25s ease;animation:cardIn .3s ease}
@@ -137,12 +141,12 @@ html,body{height:100%;width:100%;font-family:var(--font);background:var(--bg-0);
 .room-members{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
 .room-member{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--bg-2);border-radius:8px;font-size:12px}
 .room-member .host-badge{font-size:9px;color:var(--gold);font-weight:700;margin-left:auto;text-transform:uppercase;letter-spacing:.5px}
-.room-chat-section{border-top:1px solid var(--border);margin-top:8px;display:flex;flex-direction:column;max-height:180px}
-.room-chat-messages{flex:1;overflow-y:auto;padding:6px 0;display:flex;flex-direction:column;gap:2px;min-height:60px;max-height:120px}
-.room-chat-msg{font-size:11px;padding:2px 0;animation:fadeIn .2s}
-.room-chat-msg .chat-msg-author{font-weight:600;color:var(--gold);margin-right:4px;font-size:11px}
-.room-chat-msg .chat-msg-text{color:var(--text)}
-.room-chat-msg .chat-msg-time{font-size:8px;color:var(--text-3);margin-left:3px}
+.room-chat-section{border-top:1px solid var(--border);margin-top:12px;display:flex;flex-direction:column;flex:1}
+.room-chat-messages{flex:1;overflow-y:auto;padding:10px 0;display:flex;flex-direction:column;gap:4px;min-height:100px}
+.room-chat-msg{font-size:12px;padding:3px 0;animation:fadeIn .2s;line-height:1.4}
+.room-chat-msg .chat-msg-author{font-weight:700;color:var(--gold);margin-right:6px}
+.room-chat-msg .chat-msg-text{color:var(--text-2)}
+.room-chat-msg .chat-msg-time{font-size:9px;color:var(--text-3);margin-left:auto;opacity:.6}
 
 /* Panel Tabs */
 .panel-tabs{display:flex;border-bottom:1px solid var(--border)}
@@ -152,8 +156,9 @@ html,body{height:100%;width:100%;font-family:var(--font);background:var(--bg-0);
 .panel-tab:hover:not(.active){color:var(--text-2);background:rgba(255,255,255,.02)}
 .panel-content{flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .panel-content.hidden{display:none}
-.panel-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;color:var(--text-3);font-size:12px;text-align:center;gap:4px}
-.panel-empty span{font-size:28px;opacity:.4}
+.panel-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px 24px;color:var(--text-3);font-size:13px;text-align:center;gap:8px;flex:1}
+.panel-empty span{font-size:42px;opacity:.25;margin-bottom:8px}
+.panel-empty p{max-width:200px;line-height:1.4}
 
 /* Friends */
 .friends-toolbar{padding:8px 12px;border-bottom:1px solid var(--border)}

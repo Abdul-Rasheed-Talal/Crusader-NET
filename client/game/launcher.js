@@ -20,17 +20,19 @@ function launchCrusader(exePath, options = {}) {
   console.log(`[LAUNCHER] Starting Stronghold Crusader...`);
   console.log(`[LAUNCHER] Path: ${exePath}`);
   console.log(`[LAUNCHER] Mode: ${isHost ? 'Host' : 'Join'}`);
-  console.log(`[LAUNCHER] Connect to: ${connectTo}`);
 
   // Build launch arguments
-  // Note: Stronghold Crusader's DirectPlay multiplayer connects via the
-  // local network interface. Our tunnel intercepts on 127.0.0.1:2300
+  // Some versions of DirectPlay games support passing the IP directly
+  // or forcing multiplayer mode, though Crusader is picky.
   const args = [];
-
-  // The game will connect to the local tunnel automatically via DirectPlay
-  // No special command-line flags needed for most versions
+  if (!isHost && connectTo) {
+    // Try passing IP as first argument (common for some DP games)
+    args.push(connectTo);
+  }
   
   const cwd = path.dirname(exePath);
+
+  console.log(`[LAUNCHER] Executing: "${exePath}" ${args.join(' ')}`);
 
   const child = spawn(exePath, args, {
     detached: true,
@@ -44,7 +46,7 @@ function launchCrusader(exePath, options = {}) {
     console.error('[LAUNCHER] Failed to start game:', err.message);
   });
 
-  console.log('[LAUNCHER] Game process started');
+  console.log('[LAUNCHER] Game process started successfully');
 }
 
 module.exports = { launchCrusader };
