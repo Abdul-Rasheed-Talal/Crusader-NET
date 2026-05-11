@@ -150,7 +150,19 @@ ipcMain.handle('game:browse', async () => {
 // Game launcher
 ipcMain.handle('game:launch', async (event, path, options = {}) => {
   try {
-    launchCrusader(path, options);
+    // Defensive check: if path is an object { gamePath }, extract it
+    let targetPath = path;
+    let targetOptions = options;
+    
+    if (typeof path === 'object' && path !== null && path.gamePath) {
+      targetPath = path.gamePath;
+    }
+
+    if (typeof targetPath !== 'string') {
+      throw new Error(`Invalid path: expected string, got ${typeof targetPath}`);
+    }
+
+    launchCrusader(targetPath, targetOptions);
     return { success: true };
   } catch (err) {
     console.error('[MAIN] Game launch failed:', err);

@@ -35,6 +35,6 @@ contextBridge.exposeInMainWorld('crusaderNet', {
   game: {
     find: () => ipcRenderer.invoke('game:find'),
     browse: () => ipcRenderer.invoke('game:browse'),
-    launch: (gamePath) => ipcRenderer.invoke('game:launch', { gamePath }),
+    launch: (path, options = {}) => ipcRenderer.invoke('game:launch', path, options),
   },
 });
