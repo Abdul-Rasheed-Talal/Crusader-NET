@@ -1,0 +1,16 @@
+{
+  "name": "crusadernet-relay",
+  "version": "1.0.0",
+  "description": "CrusaderNet Relay Server — forwards game packets between players via WebSocket channels",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

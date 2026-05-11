@@ -1,0 +1,15 @@
+{
+  "mode": "local",
+  "local": {
+    "lobbyUrl": "ws://localhost:3000",
+    "relayUrl": "ws://localhost:4000"
+  },
+  "ngrok": {
+    "lobbyUrl": "wss://YOUR_LOBBY_NGROK_URL.ngrok-free.app",
+    "relayUrl": "wss://YOUR_RELAY_NGROK_URL.ngrok-free.app"
+  },
+  "production": {
+    "lobbyUrl": "wss://your-production-lobby.com",
+    "relayUrl": "wss://your-production-relay.com"
+  }
+}

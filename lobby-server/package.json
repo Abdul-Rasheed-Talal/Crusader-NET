@@ -1,0 +1,19 @@
+{
+  "name": "crusadernet-lobby",
+  "version": "1.0.0",
+  "description": "CrusaderNet Lobby Server — manages player accounts, rooms, chat, and game coordination",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.0",
+    "bcryptjs": "^2.4.3",
+    "ws": "^8.18.0",
+    "uuid": "^11.1.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

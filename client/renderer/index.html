@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CrusaderNet</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- ═══ Titlebar ═══ -->
+  <div id="titlebar">
+    <div class="titlebar-left">
+      <span class="titlebar-icon">⚔️</span>
+      <span class="titlebar-title">CrusaderNet</span>
+    </div>
+    <div class="titlebar-controls">
+      <button id="btn-minimize" class="titlebar-btn" title="Minimize">─</button>
+      <button id="btn-maximize" class="titlebar-btn" title="Maximize">□</button>
+      <button id="btn-close" class="titlebar-btn titlebar-btn-close" title="Close">✕</button>
+    </div>
+  </div>
+
+  <!-- ═══ Auth Screen ═══ -->
+  <div id="screen-auth" class="screen active">
+    <div class="auth-bg">
+      <div class="auth-particles" id="auth-particles"></div>
+    </div>
+    <div class="auth-container">
+      <div class="auth-logo">
+        <div class="logo-shield">⚔️</div>
+        <h1 class="logo-title">CrusaderNet</h1>
+        <p class="logo-subtitle">Multiplayer Hub for Stronghold Crusader</p>
+      </div>
+      <div class="auth-card">
+        <div class="auth-tabs">
+          <button id="tab-login" class="auth-tab active" data-tab="login">Sign In</button>
+          <button id="tab-register" class="auth-tab" data-tab="register">Create Account</button>
+        </div>
+        <form id="form-login" class="auth-form active">
+          <div class="form-group">
+            <label for="login-username">Username</label>
+            <input type="text" id="login-username" placeholder="Enter your username" autocomplete="username" required>
+          </div>
+          <div class="form-group">
+            <label for="login-password">Password</label>
+            <input type="password" id="login-password" placeholder="Enter your password" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn-gold btn-full" id="btn-login">
+            <span class="btn-text">⚔️ Enter the Arena</span>
+          </button>
+        </form>
+        <form id="form-register" class="auth-form">
+          <div class="form-group">
+            <label for="reg-username">Username</label>
+            <input type="text" id="reg-username" placeholder="Choose a username (3-20 chars)" minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]+" required>
+          </div>
+          <div class="form-group">
+            <label for="reg-password">Password</label>
+            <input type="password" id="reg-password" placeholder="Choose a password (6+ chars)" minlength="6" required>
+          </div>
+          <div class="form-group">
+            <label for="reg-confirm">Confirm Password</label>
+            <input type="password" id="reg-confirm" placeholder="Confirm your password" minlength="6" required>
+          </div>
+          <button type="submit" class="btn btn-gold btn-full" id="btn-register">
+            <span class="btn-text">🛡️ Create Account</span>
+          </button>
+        </form>
+        <div id="auth-message" class="auth-message" hidden></div>
+      </div>
+      <div class="server-address-section">
+        <button class="server-toggle" id="server-toggle">🌐 Server Address ▾</button>
+        <div class="server-input-wrap" id="server-input-wrap" hidden>
+          <input type="text" id="server-address" placeholder="e.g. abc123.ngrok-free.app" autocomplete="off">
+          <p class="server-hint">Ask the host for the server address. Leave empty for local play.</p>
+        </div>
+      </div>
+      <div class="auth-footer">
+        <div class="connection-status" id="connection-status">
+          <span class="status-dot"></span>
+          <span class="status-text">Connecting...</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ Lobby Screen ═══ -->
+  <div id="screen-lobby" class="screen">
+    <div class="lobby-layout">
+      <!-- Left Sidebar -->
+      <aside class="lobby-sidebar">
+        <div class="player-card" id="player-info-card">
+          <div class="player-card-glow"></div>
+          <div class="player-avatar-wrap">
+            <div class="player-avatar" id="player-avatar">⚔️</div>
+            <span class="online-indicator"></span>
+          </div>
+          <div class="player-details">
+            <span class="player-name" id="player-name">Knight</span>
+            <span class="player-tag" id="player-tag">#0000</span>
+          </div>
+          <span class="player-nat" id="player-nat">
+            <span class="nat-badge unknown">Detecting...</span>
+          </span>
+        </div>
+
+        <div class="sidebar-stats">
+          <div class="stat-card">
+            <span class="stat-value" id="online-count">0</span>
+            <span class="stat-label">Online</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-value" id="room-count">0</span>
+            <span class="stat-label">Rooms</span>
+          </div>
+        </div>
+
+        <div class="sidebar-section game-section">
+          <div class="section-label">Game Status</div>
+          <div class="game-status" id="game-status">
+            <span class="game-status-icon">🔍</span>
+            <span class="game-status-text">Searching...</span>
+          </div>
+          <div class="game-path" id="game-path" hidden>
+            <span class="game-path-text" id="game-path-text"></span>
+          </div>
+          <div class="sidebar-btn-row">
+            <button class="btn btn-outline btn-sm" id="btn-find-game">Auto-Find</button>
+            <button class="btn btn-outline btn-sm" id="btn-browse-game">📂 Browse</button>
+          </div>
+        </div>
+
+        <div class="sidebar-actions">
+          <button class="btn btn-gold btn-full" id="btn-create-room">⚔️ Create Room</button>
+          <button class="btn btn-outline btn-full" id="btn-edit-profile">✏️ Edit Profile</button>
+          <button class="btn btn-ghost btn-full" id="btn-logout">Sign Out</button>
+        </div>
+      </aside>
+
+      <!-- Main Content -->
+      <main class="lobby-main">
+        <div class="main-header">
+          <h2 class="main-title">⚔️ Battle Rooms</h2>
+          <span class="room-list-count" id="room-list-count">0 rooms</span>
+        </div>
+        <div class="room-list" id="room-list">
+          <div class="room-list-empty" id="room-list-empty">
+            <div class="empty-icon">🏰</div>
+            <h3>No Active Rooms</h3>
+            <p>Create a room and prepare for battle!</p>
+          </div>
+        </div>
+      </main>
+
+      <!-- Right Panel -->
+      <aside class="right-panel">
+        <!-- Room Detail (shown when in a room) -->
+        <div class="room-detail" id="room-detail" hidden>
+          <div class="room-detail-header">
+            <h3 id="room-detail-name">Room</h3>
+            <button class="btn btn-ghost btn-sm" id="btn-leave-room">✕ Leave</button>
+          </div>
+          <div class="room-members" id="room-members"></div>
+          <div class="room-chat-section">
+            <div class="room-chat-messages" id="room-chat-messages"></div>
+            <form class="chat-input-form" id="form-room-chat">
+              <input type="text" id="room-chat-input" placeholder="Room chat..." maxlength="500" autocomplete="off">
+              <button type="submit" class="btn btn-gold btn-sm">➤</button>
+            </form>
+          </div>
+          <button class="btn btn-gold btn-full" id="btn-start-game" hidden>⚔️ Start Game</button>
+        </div>
+
+        <!-- Panel Tabs -->
+        <div class="panel-tabs">
+          <button class="panel-tab active" data-panel="friends">👥 Friends</button>
+          <button class="panel-tab" data-panel="chat">💬 Chat</button>
+        </div>
+
+        <!-- Friends Panel -->
+        <div class="panel-content" id="panel-friends">
+          <div class="friends-toolbar">
+            <button class="btn btn-outline btn-sm" id="btn-add-friend">+ Add Friend</button>
+          </div>
+          <div class="friend-requests" id="friend-requests" hidden></div>
+          <div class="friend-list" id="friend-list">
+            <div class="panel-empty">
+              <span>👥</span>
+              <p>No friends yet. Add someone!</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chat Panel -->
+        <div class="panel-content hidden" id="panel-chat">
+          <div class="chat-messages" id="chat-messages">
+            <div class="chat-welcome">Welcome to CrusaderNet! 🏰</div>
+          </div>
+          <form class="chat-input-form" id="form-chat">
+            <input type="text" id="chat-input" placeholder="Type a message..." maxlength="500" autocomplete="off">
+            <button type="submit" class="btn btn-gold btn-sm">➤</button>
+          </form>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ═══ Create Room Modal ═══ -->
+  <div class="modal-overlay" id="modal-create-room" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h2>⚔️ Create Battle Room</h2>
+        <button class="modal-close" id="modal-close-create">✕</button>
+      </div>
+      <form id="form-create-room" class="modal-body">
+        <div class="form-group">
+          <label for="room-name">Room Name</label>
+          <input type="text" id="room-name" placeholder="e.g. Desert Siege" maxlength="40" required>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="room-max-players">Max Players</label>
+            <select id="room-max-players">
+              <option value="2">2 Players</option>
+              <option value="3">3 Players</option>
+              <option value="4" selected>4 Players</option>
+              <option value="5">5 Players</option>
+              <option value="6">6 Players</option>
+              <option value="8">8 Players</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="room-password">Password (optional)</label>
+            <input type="password" id="room-password" placeholder="Leave empty for public">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-gold btn-full">⚔️ Create Room</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══ Edit Profile Modal ═══ -->
+  <div class="modal-overlay" id="modal-edit-profile" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h2>✏️ Edit Profile</h2>
+        <button class="modal-close" id="modal-close-profile">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="avatar-picker">
+          <label class="form-label">Choose Your Avatar</label>
+          <div class="avatar-grid" id="avatar-grid"></div>
+        </div>
+        <div class="form-group">
+          <label for="profile-display-name">Nickname</label>
+          <input type="text" id="profile-display-name" placeholder="Your display name" maxlength="30">
+        </div>
+        <div class="form-group">
+          <label for="profile-real-name">Real Name (optional)</label>
+          <input type="text" id="profile-real-name" placeholder="Your real name" maxlength="50">
+        </div>
+        <button class="btn btn-gold btn-full" id="btn-save-profile">💾 Save Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ Add Friend Modal ═══ -->
+  <div class="modal-overlay" id="modal-add-friend" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <h2>👤 Add Friend</h2>
+        <button class="modal-close" id="modal-close-friend">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="friend-search-input">Search by Tag or Name</label>
+          <input type="text" id="friend-search-input" placeholder="e.g. Knight#4821" autocomplete="off">
+        </div>
+        <div class="search-results" id="search-results">
+          <div class="panel-empty"><p>Type a name or tag to search</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ Toast Notifications ═══ -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="lobby.js"></script>
+</body>
+</html>
